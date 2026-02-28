@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cart - FoodieHub</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+
+<body>
+    <div class="container">
+        <nav class="navbar">
+            <a href="index.html" class="logo">
+                <i class="fa-solid fa-burger"></i> FoodieHub
+            </a>
+            <div class="nav-links">
+                <a href="index.html">Home</a>
+                <a href="menu.html">Menu</a>
+                <a href="cart.html" class="cart-icon" style="color: var(--primary);">
+                    <i class="fa-solid fa-cart-shopping"></i> Cart
+                    <span class="cart-count" id="cartCount" style="display: none;">0</span>
+                </a>
+                <div id="auth-links" class="nav-links"></div>
+            </div>
+        </nav>
+
+        <div style="margin-top: 40px;">
+            <h1 class="text-center">Your <span style="color: var(--primary);">Cart</span></h1>
+
+            <div class="cart-wrap">
+                <div class="cart-items" id="cartItemsContainer">
+                    <!-- Items injected here -->
+                </div>
+
+                <div class="cart-summary">
+                    <h3>Summary</h3>
+                    <hr style="margin: 15px 0; border: none; border-top: 1px solid #ddd;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 20px;">
+                        <span>Total Quantity:</span>
+                        <span id="totalItems">0</span>
+                    </div>
+                    <div
+                        style="display: flex; justify-content: space-between; margin-bottom: 25px; font-size: 1.25rem; font-weight: bold;">
+                        <span>Total Price:</span>
+                        <span id="totalPrice">$0.00</span>
+                    </div>
+                    <button class="btn btn-primary" style="width: 100%;" onclick="checkout()">Checkout</button>
+                    <div id="checkoutMsg" style="margin-top: 15px; text-align: center; font-weight: bold;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script>
+        function renderCart() {
+            const container = document.getElementById('cartItemsContainer');
+            const totalItemsEl = document.getElementById('totalItems');
+            const totalPriceEl = document.getElementById('totalPrice');
+
+            if (cart.length === 0) {
+                container.innerHTML = '<p>Your cart is empty. <a href="menu.html" style="color: var(--primary);">Browse our menu</a>.</p>';
+                totalItemsEl.textContent = '0';
+                totalPriceEl.textContent = '$0.00';
+                return;
+            }
+
+            container.innerHTML = '';
+            let totalItems = 0;
+            let totalPrice = 0;
+
+            cart.forEach((item, index) => {
+                totalItems += item.quantity;
+                totalPrice += (item.price * item.quantity);
+
+                const div = document.createElement('div');
+                div.className = 'cart-item';
+                div.innerHTML = `
+                    <img src="${item.image}" alt="${item.name}">
+                    <div class="cart-item-info">
+                        <h4>${item.name}</h4>
+                        <p style="color: var(--text-muted);">$${item.price.toFixed(2)}</p>
+                    </div>
+                    <div class="cart-item-actions">
+                        <button class="qty-btn" onclick="updateQty(${index}, -1)">-</button>
+                        <span>${item.quantity}</span>
+                        <button class="qty-btn" onclick="updateQty(${index}, 1)">+</button>
+                        <button class="btn btn-secondary" style="padding: 5px 10px; border: none; color: var(--secondary); margin-left: 10px;" onclick="removeItem(${index})">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+
+            totalItemsEl.textContent = totalItems;
+            totalPriceEl.textContent = '$' + totalPrice.toFixed(2);
+            updateCartCount();
+        }
+
+        function updateQty(index, delta) {
+            cart[index].quantity += delta;
+            if (cart[index].quantity <= 0) {
+                cart.splice(index, 1);
+            }
+            localStorage.setItem('cart', JSON.stringify(cart));
+            renderCart();
+        }
+
+        function removeItem(index) {
+            cart.splice(index, 1);
+            localStorage.setItem('cart', JSON.stringify(cart));
+            renderCart();
+        }
+
+        async function checkout() {
+            if (!currentUser) {
+                window.location.href = '/login.html';
+                return;
+            }
+            if (cart.length === 0) {
+                showToast('Your cart is empty');
+                return;
+            }
+
+            const msg = document.getElementById('checkoutMsg');
+            const totalPrice = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            const items = cart.map(i => ({ productId: i.id, quantity: i.quantity }));
+
+            try {
+                msg.textContent = 'Processing order...';
+                msg.style.color = 'var(--text-main)';
+
+                const res = await fetch('/api/orders', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${localStorage.getItem('token')}`
+                    },
+                    body: JSON.stringify({ items, totalPrice })
+                });
+
+                if (res.ok) {
+                    cart = [];
+                    localStorage.setItem('cart', JSON.stringify(cart));
+                    renderCart();
+                    msg.textContent = 'Order placed successfully!';
+                    msg.style.color = 'green';
+                    setTimeout(() => window.location.href = '/profile.html', 1500);
+                } else {
+                    const data = await res.json();
+                    msg.textContent = data.error || 'Failed to place order';
+                    msg.style.color = 'var(--secondary)';
+                }
+            } catch (err) {
+                msg.textContent = 'An error occurred';
+                msg.style.color = 'var(--secondary)';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', renderCart);
+    </script>
+</body>
+
+</html>
